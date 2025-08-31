@@ -1,0 +1,167 @@
+from google.colab import drive
+drive.mount('/content/drive/')
+
+import tensorflow as tf
+import os
+from glob import glob
+import matplotlib.pyplot as plt
+import random
+import cv2
+import pandas as pd
+import numpy as np
+import matplotlib.gridspec as gridspec
+import seaborn as sns
+import zlib
+import itertools
+import sklearn
+import itertools
+import scipy
+import skimage
+from skimage.transform import resize
+import csv
+from tqdm import tqdm
+import warnings
+warnings.filterwarnings("ignore")
+from sklearn import model_selection
+from sklearn.model_selection import train_test_split, KFold, cross_val_score, StratifiedKFold, GridSearchCV
+from sklearn.utils import class_weight
+from sklearn.metrics import confusion_matrix, make_scorer, accuracy_score, classification_report
+import keras
+from keras.layers import Dense, Dropout, Activation, Flatten, Conv2D, MaxPooling2D, Lambda, MaxPool2D, BatchNormalization
+# from keras.utils import np_utils
+# from keras.utils.np_utils import to_categorical
+from keras.preprocessing.image import ImageDataGenerator
+from keras import models, layers, optimizers
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix, accuracy_score
+from sklearn.utils import class_weight
+from keras.optimizers import SGD, RMSprop, Adam, Adagrad, Adadelta, RMSprop
+from keras.models import Sequential, model_from_json
+from keras.layers import Activation,Dense, Dropout, Flatten, Conv2D, MaxPool2D
+from keras.layers import MaxPooling2D,AveragePooling2D, GlobalAveragePooling2D,BatchNormalization
+from keras.preprocessing.image import array_to_img, img_to_array, load_img, ImageDataGenerator
+from keras.callbacks import ReduceLROnPlateau, ModelCheckpoint
+from keras import backend as K
+from keras.applications.vgg16 import VGG16
+from keras.models import Model
+from keras.applications.mobilenet import MobileNet
+from keras.applications.inception_v3 import InceptionV3
+from imblearn.over_sampling import RandomOverSampler
+from sklearn.metrics import roc_auc_score
+from sklearn.metrics import roc_curve
+from sklearn.metrics import auc
+# %matplotlib inline
+
+# Model parameters
+image_size = 256
+batch_size = 22
+num_classes = 2
+epochs = 100
+
+# Baseline Model.
+model = Sequential()
+model.add(Conv2D(256, kernel_size=(3, 3), activation='relu', input_shape=(image_size, image_size,3)))
+model.add(BatchNormalization())
+model.add(MaxPooling2D((2, 2)))
+model.add(Dropout(0.5))
+
+model.add(Conv2D(256, kernel_size=(3, 3), activation='relu'))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2, 2)))
+model.add(Dropout(0.5))
+
+model.add(Conv2D(128, kernel_size=(3, 3), activation='relu'))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2, 2)))
+model.add(Dropout(0.5))
+
+model.add(Conv2D(64, kernel_size=(3, 3), activation='relu'))
+model.add(BatchNormalization())
+model.add(MaxPooling2D(pool_size=(2, 2)))
+model.add(Dropout(0.5))
+
+model.add(Conv2D(64, kernel_size=(3, 3), activation='relu'))
+model.add(BatchNormalization())
+model.add(Dropout(0.5))
+
+model.add(Conv2D(32, kernel_size=(3, 3), activation='relu'))
+model.add(BatchNormalization())
+model.add(Dropout(0.5))
+
+model.add(Conv2D(32, kernel_size=(3, 3), activation='relu'))
+model.add(BatchNormalization())
+model.add(Dropout(0.5))
+
+model.add(Flatten())
+
+model.add(Dense(32, activation='relu'))
+model.add(BatchNormalization())
+model.add(Dropout(0.5))
+
+model.add(Dense(32, activation='relu'))
+model.add(BatchNormalization())
+model.add(Dropout(0.5))
+
+model.add(Dense(num_classes, activation='sigmoid'))
+
+print(model.summary())
+
+model.compile(loss=tf.keras.losses.BinaryCrossentropy, optimizer=keras.optimizers.Adam(),metrics=['accuracy'])
+
+
+train_datagen = ImageDataGenerator(validation_split=0.2) # set validation split
+
+train_generator = train_datagen.flow_from_directory('/content/drive/MyDrive/SmallData/Train',target_size=(image_size, image_size),
+                                                    batch_size=batch_size,
+                                                    class_mode='categorical',
+                                                    subset='training') # set as training data
+
+validation_generator = train_datagen.flow_from_directory('/content/drive/MyDrive/SmallData/Validation',target_size=(image_size,image_size),
+                                                         batch_size=batch_size,
+                                                         class_mode='categorical',
+                                                         subset='validation') # set as validation data
+
+
+test_datagen = ImageDataGenerator()
+
+test_generator = test_datagen.flow_from_directory("/content/drive/MyDrive/SmallData/Test",target_size=(image_size, image_size),
+                                                  batch_size=batch_size,
+                                                  class_mode='categorical')
+
+
+
+
+filepath="/content/drive/MyDrive/SmallData/weights_balanced_cnn_7layered_best.h5"
+checkpoint = ModelCheckpoint(filepath, monitor='val_acc', verbose=1, save_best_only=True, mode='max')
+callbacks_list = [checkpoint]
+
+
+# Train the network
+history = model.fit_generator(train_generator,
+                              steps_per_epoch = train_generator.samples // batch_size,
+                              validation_data = validation_generator,
+                              validation_steps = validation_generator.samples // batch_size,
+                              epochs = epochs, 
+                              callbacks=callbacks_list)
+
+
+from keras.models import load_model
+model = load_model('weights_balanced_cnn_7layered_best.hdf5')
+
+
+pred_datagen = ImageDataGenerator()
+
+pred_generator = pred_datagen.flow_from_directory("OCT2017/test",target_size=(image_size, image_size),
+                                                  batch_size=1,
+                                                  class_mode='categorical',
+                                                  shuffle = False)
+
+
+pred_generator.reset()
+y_pred = model.predict_generator(pred_generator,steps = 8)
+Y_test = pred_generator.classes[pred_generator.index_array]
+Y_pred = np.argmax(y_pred, axis=-1)
+
+
+from sklearn.metrics import classification_report
+print(classification_report(Y_test,Y_pred,target_names=['Polyp','NonPolyp']))
